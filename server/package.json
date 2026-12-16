@@ -1,0 +1,30 @@
+{
+  "name": "@shecycle/server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch server.js",
+    "start": "node server.js",
+    "check": "find . -path './node_modules' -prune -o -name '*.js' -type f -print0 | xargs -0 -n1 node --check && npm test",
+    "test": "node --test",
+    "test:api": "RUN_API_INTEGRATION_TESTS=1 node --test test/api.test.js"
+  },
+  "devDependencies": {
+    "supertest": "^7.1.4"
+  },
+  "dependencies": {
+    "axios": "^1.12.2",
+    "bcryptjs": "^3.0.2",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.1.0",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^9.13.6",
+    "node-cron": "^4.2.1",
+    "web-push": "^3.6.7"
+  }
+}
