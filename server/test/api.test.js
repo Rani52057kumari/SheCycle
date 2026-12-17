@@ -34,6 +34,42 @@ const daysFromToday = (offset) => dateString(addDays(new Date(`${dateKey(new Dat
 const integrationTest = testUri && process.env.RUN_API_INTEGRATION_TESTS === '1'
   ? test
   : (name, fn) => test(name, { skip: 'Set RUN_API_INTEGRATION_TESTS=1 to run against an isolated MongoDB test database.' }, fn);
+
+test('CORS allows the deployed and configured frontend origins with credentials', async () => {
+  const previousClientUrl = process.env.CLIENT_URL;
+  process.env.CLIENT_URL = 'https://preview.shecycle.example, https://configured.example';
+  try {
+    const app = createApp();
+    for (const origin of [
+      'http://localhost:5173',
+      'https://shecycle-frontend.onrender.com',
+      'https://preview.shecycle.example',
+      'https://configured.example',
+    ]) {
+      const response = await request(app).get('/api/health').set('Origin', origin).expect(200);
+      assert.equal(response.headers['access-control-allow-origin'], origin);
+      assert.equal(response.headers['access-control-allow-credentials'], 'true');
+    }
+    await request(app)
+      .post('/api/auth/logout')
+      .set('Origin', 'https://shecycle-frontend.onrender.com')
+      .set('Cookie', 'shecycle_token=invalid')
+      .expect(401);
+
+    const blocked = await request(app).get('/api/health').set('Origin', 'https://untrusted.example').expect(200);
+    assert.equal(blocked.headers['access-control-allow-origin'], undefined);
+    const blockedMutation = await request(app)
+      .post('/api/auth/logout')
+      .set('Origin', 'https://untrusted.example')
+      .set('Cookie', 'shecycle_token=invalid')
+      .expect(403);
+    assert.equal(blockedMutation.body.message, 'Request origin is not allowed.');
+  } finally {
+    if (previousClientUrl === undefined) delete process.env.CLIENT_URL;
+    else process.env.CLIENT_URL = previousClientUrl;
+  }
+});
+
 integrationTest('REST API integration: auth, private records, predictions, settings, notifications, chat, and deletion', async (t) => {
   await connectDatabase(testUri);
   const app = createApp();

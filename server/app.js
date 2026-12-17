@@ -17,17 +17,26 @@ const unsafeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export function createApp() {
   const app = express();
-  const allowedOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
+  const allowedOrigins = new Set([
+    'http://localhost:5173',
+    'https://shecycle-frontend.onrender.com',
+    ...(process.env.CLIENT_URL || '').split(',').map((origin) => origin.trim()).filter(Boolean),
+  ]);
   app.disable('x-powered-by');
   app.use(helmet());
-  app.use(cors({ origin: allowedOrigin, credentials: true }));
+  app.use(cors({
+    origin(origin, callback) {
+      callback(null, !origin || allowedOrigins.has(origin));
+    },
+    credentials: true,
+  }));
   app.use(express.json({ limit: '20kb', strict: true }));
   app.use(cookieParser());
   app.use((req, res, next) => {
     if (!unsafeMethods.has(req.method)) return next();
     const origin = req.get('origin');
     const fetchSite = req.get('sec-fetch-site');
-    if (req.cookies?.shecycle_token && origin && origin !== allowedOrigin) {
+    if (req.cookies?.shecycle_token && origin && !allowedOrigins.has(origin)) {
       return res.status(403).json({ success: false, message: 'Request origin is not allowed.' });
     }
     if (req.cookies?.shecycle_token && fetchSite === 'cross-site') {
