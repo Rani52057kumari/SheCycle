@@ -3,13 +3,17 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import UserSettings from '../models/UserSettings.js';
 
-const cookieOptions = () => ({
-  httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'lax',
-  path: '/',
-  maxAge: tokenLifetimeMs(process.env.JWT_EXPIRES_IN || '7d'),
-});
+const cookieOptions = () => {
+  const isProduction = process.env.NODE_ENV === 'production';
+  return {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? 'none' : 'lax',
+    partitioned: isProduction,
+    path: '/',
+    maxAge: tokenLifetimeMs(process.env.JWT_EXPIRES_IN || '7d'),
+  };
+};
 
 function tokenLifetimeMs(value) {
   const match = /^(\d+)(s|m|h|d)$/.exec(value);

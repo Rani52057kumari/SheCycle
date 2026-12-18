@@ -53,6 +53,7 @@ test('CORS allows the deployed and configured frontend origins with credentials'
     await request(app)
       .post('/api/auth/logout')
       .set('Origin', 'https://shecycle-frontend.onrender.com')
+      .set('Sec-Fetch-Site', 'cross-site')
       .set('Cookie', 'shecycle_token=invalid')
       .expect(401);
 
@@ -61,6 +62,7 @@ test('CORS allows the deployed and configured frontend origins with credentials'
     const blockedMutation = await request(app)
       .post('/api/auth/logout')
       .set('Origin', 'https://untrusted.example')
+      .set('Sec-Fetch-Site', 'cross-site')
       .set('Cookie', 'shecycle_token=invalid')
       .expect(403);
     assert.equal(blockedMutation.body.message, 'Request origin is not allowed.');
@@ -126,6 +128,24 @@ integrationTest('REST API integration: auth, private records, predictions, setti
     await request(app).get('/api/chatbot/history').expect(401);
     await request(app).delete('/api/account').send({ password: 'anything' }).expect(401);
     await request(app).get('/api/not-a-route').expect(404);
+  });
+
+  await t.test('production auth cookies support secure cross-site frontend requests', async () => {
+    const previousNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const registration = await request(app)
+        .post('/api/auth/register')
+        .send({ name: 'Production Cookie', email: emailFor('production_cookie'), password: 'ProductionSecure123' })
+        .expect(201);
+      const cookie = registration.headers['set-cookie']?.find((value) => value.startsWith('shecycle_token='));
+      assert.ok(cookie);
+      assert.match(cookie, /; Secure/i);
+      assert.match(cookie, /; SameSite=None/i);
+      assert.match(cookie, /; Partitioned/i);
+    } finally {
+      process.env.NODE_ENV = previousNodeEnv;
+    }
   });
 
   await t.test('registration, duplicate prevention, login, and session revocation', async () => {

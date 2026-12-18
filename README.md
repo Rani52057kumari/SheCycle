@@ -99,7 +99,7 @@ Set these backend environment variables in Render (never commit their values):
 
 Render supplies `PORT`; the server binds to it. Optional AI and VAPID variables are described in `.env.example`. The client uses `VITE_API_BASE_URL` as a build-time override; otherwise production builds use the SheCycle Render API URL and local development uses `http://localhost:5000/api`.
 
-**Authentication domain requirement:** sessions use an httpOnly `SameSite=Lax` cookie. Separate frontend and backend `*.onrender.com` hostnames are cross-site, so browsers may not send the session cookie on API requests. CORS configuration alone does not fix that. For reliable cookie-based login, use a custom domain for both services under the same site (for example, `app.example.com` and `api.example.com`) or serve the API through the frontend's same-site origin.
+**Authentication domain note:** production sessions use an httpOnly, secure, partitioned `SameSite=None` cookie for the frontend/backend `*.onrender.com` setup. This requires a browser that supports partitioned cookies and allows cross-site cookies for the site. For the most reliable cookie-based login across browsers, use a custom domain for both services under the same site (for example, `app.example.com` and `api.example.com`) or serve the API through the frontend's same-site origin.
 
 The notification scheduler runs inside the API process. Keep a single always-on backend instance for scheduled reminders, or move the scheduler to a dedicated cron/worker service; sleeping or scaling the web service can make in-process schedules unreliable or run them more than once.
 

@@ -40,7 +40,7 @@ export function createApp() {
     if (req.cookies?.shecycle_token && origin && !allowedOrigins.has(origin)) {
       return res.status(403).json({ success: false, message: 'Request origin is not allowed.' });
     }
-    if (req.cookies?.shecycle_token && fetchSite === 'cross-site') {
+    if (req.cookies?.shecycle_token && fetchSite === 'cross-site' && !origin) {
       return res.status(403).json({ success: false, message: 'Cross-site changes are not allowed.' });
     }
     next();
