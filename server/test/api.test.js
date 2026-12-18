@@ -70,6 +70,16 @@ test('CORS allows the deployed and configured frontend origins with credentials'
   }
 });
 
+test('root URL returns API status instead of a route-not-found response', async () => {
+  const response = await request(createApp()).get('/').expect(200);
+  assert.deepEqual(response.body, {
+    success: true,
+    service: 'SheCycle API',
+    status: 'ok',
+    healthCheck: '/api/health',
+  });
+});
+
 test('trusts the Render reverse proxy for client IP handling', () => {
   const previousRender = process.env.RENDER;
   process.env.RENDER = 'true';

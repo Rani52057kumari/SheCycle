@@ -47,6 +47,9 @@ export function createApp() {
   });
   app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: 150, standardHeaders: 'draft-8', legacyHeaders: false }));
 
+  app.get('/', (_req, res) => {
+    res.json({ success: true, service: 'SheCycle API', status: 'ok', healthCheck: '/api/health' });
+  });
   app.get('/api/health', (_req, res) => {
     res.json({ success: true, service: 'SheCycle API', status: 'ok' });
   });
