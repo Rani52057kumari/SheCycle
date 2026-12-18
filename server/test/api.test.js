@@ -70,6 +70,17 @@ test('CORS allows the deployed and configured frontend origins with credentials'
   }
 });
 
+test('trusts the Render reverse proxy for client IP handling', () => {
+  const previousRender = process.env.RENDER;
+  process.env.RENDER = 'true';
+  try {
+    assert.equal(createApp().get('trust proxy'), 1);
+  } finally {
+    if (previousRender === undefined) delete process.env.RENDER;
+    else process.env.RENDER = previousRender;
+  }
+});
+
 integrationTest('REST API integration: auth, private records, predictions, settings, notifications, chat, and deletion', async (t) => {
   await connectDatabase(testUri);
   const app = createApp();

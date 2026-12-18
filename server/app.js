@@ -17,6 +17,7 @@ const unsafeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export function createApp() {
   const app = express();
+  if (process.env.RENDER === 'true') app.set('trust proxy', 1);
   const allowedOrigins = new Set([
     'http://localhost:5173',
     'https://shecycle-frontend.onrender.com',

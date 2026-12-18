@@ -81,6 +81,28 @@ From the SheCycle project root:
 
 To run just the backend, use `npm run dev:server` (or `npm run dev` inside `server/`). The API loads the root `.env`, connects to MongoDB before listening, and exits with a clear startup error if the database URI or JWT secret is invalid. For a production client bundle, run `npm run build`; for just the frontend use `npm run dev:client`. The server loads the root `.env` file when run through root or workspace npm scripts.
 
+## Deploying the backend on Render
+
+Create a **Web Service** from this repository with the repository root as the root directory:
+
+- Build command: `npm ci`
+- Start command: `npm start`
+- Health-check path: `/api/health`
+- Runtime: Node.js 20.19+ or 22.12+
+
+Set these backend environment variables in Render (never commit their values):
+
+- `MONGODB_URI`: production MongoDB connection string. Ensure the database permits connections from Render.
+- `JWT_SECRET`: a randomly generated secret with at least 32 characters.
+- `CLIENT_URL`: the exact frontend origin, such as `https://shecycle-frontend.onrender.com` (no trailing slash).
+- `NODE_ENV`: `production` (Render's Node runtime normally sets this automatically).
+
+Render supplies `PORT`; the server binds to it. Optional AI and VAPID variables are described in `.env.example`. The client uses `VITE_API_BASE_URL` as a build-time override; otherwise production builds use the SheCycle Render API URL and local development uses `http://localhost:5000/api`.
+
+**Authentication domain requirement:** sessions use an httpOnly `SameSite=Lax` cookie. Separate frontend and backend `*.onrender.com` hostnames are cross-site, so browsers may not send the session cookie on API requests. CORS configuration alone does not fix that. For reliable cookie-based login, use a custom domain for both services under the same site (for example, `app.example.com` and `api.example.com`) or serve the API through the frontend's same-site origin.
+
+The notification scheduler runs inside the API process. Keep a single always-on backend instance for scheduled reminders, or move the scheduler to a dedicated cron/worker service; sleeping or scaling the web service can make in-process schedules unreliable or run them more than once.
+
 ## Environment variables
 
 See `.env.example`. `AI_API_KEY`, `AI_BASE_URL`, and `AI_MODEL` configure the optional OpenAI-compatible chat-completions endpoint. If not configured, the chat API returns a friendly 503 instead of a pretend answer. Keys are server-only; never add credentials to source control or any `VITE_` variable.

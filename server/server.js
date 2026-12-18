@@ -11,7 +11,7 @@ try {
   await connectDatabase(process.env.MONGODB_URI);
   startNotificationJob();
   const app = createApp();
-  app.listen(port, () => console.log(`SheCycle API listening on http://localhost:${port}`));
+  app.listen(port, '0.0.0.0', () => console.log(`SheCycle API listening on port ${port}`));
 } catch (error) {
   console.error(`Startup failed: ${error.message}`);
   process.exitCode = 1;
