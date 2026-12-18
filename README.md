@@ -2,6 +2,8 @@
 
 SheCycle is a full-stack menstrual wellness application for recording period dates, understanding cycle patterns, receiving estimates and reminders, and accessing supportive educational guidance. Predictions are estimates, not medical advice.
 
+For the complete BCA final-year project report—including objectives, scope, workflows, modules, database design, limitations, and conclusion—see [PROJECT_DOCUMENTATION.md](PROJECT_DOCUMENTATION.md).
+
 ## Features
 
 - Registration and login with bcrypt-hashed passwords and httpOnly JWT cookies.
@@ -137,8 +139,9 @@ To be added after running the application locally.
 
 ## Planned phases
 
-1. Add automated API integration tests against a configured test MongoDB instance.
-2. Add optional signed push subscriptions management across multiple devices.
-3. Expand accessibility and localization coverage.
-4. Add account export and independently review data retention policies.
+1. Evaluate additional prediction methods while keeping estimates transparent and non-diagnostic.
+2. Expand accessibility and localization coverage.
+3. Add user-controlled account export and review data-retention policies.
+4. Consider a separate always-on worker for scheduled notifications in production.
+5. Explore mobile application support and richer symptom history.
 # SheCycle
