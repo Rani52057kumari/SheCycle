@@ -130,9 +130,11 @@ integrationTest('REST API integration: auth, private records, predictions, setti
     await request(app).get('/api/not-a-route').expect(404);
   });
 
-  await t.test('production auth cookies support secure cross-site frontend requests', async () => {
+  await t.test('Render auth cookies support secure cross-site frontend requests', async () => {
     const previousNodeEnv = process.env.NODE_ENV;
-    process.env.NODE_ENV = 'production';
+    const previousRender = process.env.RENDER;
+    process.env.NODE_ENV = 'development';
+    process.env.RENDER = 'true';
     try {
       const registration = await request(app)
         .post('/api/auth/register')
@@ -145,6 +147,8 @@ integrationTest('REST API integration: auth, private records, predictions, setti
       assert.match(cookie, /; Partitioned/i);
     } finally {
       process.env.NODE_ENV = previousNodeEnv;
+      if (previousRender === undefined) delete process.env.RENDER;
+      else process.env.RENDER = previousRender;
     }
   });
 

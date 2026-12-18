@@ -4,7 +4,7 @@ import User from '../models/User.js';
 import UserSettings from '../models/UserSettings.js';
 
 const cookieOptions = () => {
-  const isProduction = process.env.NODE_ENV === 'production';
+  const isProduction = process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
   return {
     httpOnly: true,
     secure: isProduction,
