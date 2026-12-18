@@ -6,7 +6,7 @@ import { createNotification } from '../services/notificationService.js';
 import { buildCycleSummary } from '../services/predictionService.js';
 import UserSettings from '../models/UserSettings.js';
 
-const allowedSymptoms = new Set(['Cramps', 'Headache', 'Fatigue', 'Bloating', 'Mood changes', 'Back pain', 'Breast tenderness', 'Other']);
+const allowedSymptoms = new Set(['Cramps', 'Headache', 'Fatigue', 'Bloating', 'Mood changes', 'Back pain', 'Breast tenderness', 'Acne', 'Nausea', 'Other']);
 
 function serializePeriod(record) {
   const plain = typeof record.toObject === 'function' ? record.toObject() : { ...record };
@@ -14,12 +14,13 @@ function serializePeriod(record) {
     ...plain,
     startDate: dateKey(plain.startDate),
     endDate: plain.endDate ? dateKey(plain.endDate) : null,
+    symptomDate: plain.symptomDate ? dateKey(plain.symptomDate) : null,
   };
 }
 
 function validatePayload(body = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw Object.assign(new Error('Request body must be an object.'), { status: 400 });
-  const allowedFields = new Set(['startDate', 'endDate', 'flowIntensity', 'symptoms', 'notes']);
+  const allowedFields = new Set(['startDate', 'endDate', 'flowIntensity', 'symptoms', 'symptomSeverity', 'symptomDate', 'notes']);
   if (Object.keys(body).some((key) => !allowedFields.has(key))) throw Object.assign(new Error('Request contains unsupported fields.'), { status: 400 });
   const startDate = parseDateOnly(body.startDate, 'startDate');
   const endDate = body.endDate ? parseDateOnly(body.endDate, 'endDate') : null;
@@ -37,7 +38,11 @@ function validatePayload(body = {}) {
   if (body.notes !== undefined && typeof body.notes !== 'string') throw Object.assign(new Error('Notes must be text.'), { status: 400 });
   const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
   if (notes.length > 1000) throw Object.assign(new Error('Notes must be 1000 characters or fewer.'), { status: 400 });
-  return { startDate, endDate, duration, flowIntensity, symptoms, notes };
+  const symptomSeverity = body.symptomSeverity || null;
+  if (symptomSeverity && !['mild', 'moderate', 'severe'].includes(symptomSeverity)) throw Object.assign(new Error('Symptom severity is invalid.'), { status: 400 });
+  const symptomDate = body.symptomDate ? parseDateOnly(body.symptomDate, 'symptomDate') : null;
+  if (symptomDate && symptomDate > today) throw Object.assign(new Error('Symptom date cannot be in the future.'), { status: 400 });
+  return { startDate, endDate, duration, flowIntensity, symptoms, symptomSeverity, symptomDate, notes };
 }
 
 async function assertNoOverlap(userId, candidate, excludedId) {
@@ -89,6 +94,8 @@ export async function createPeriod(req, res) {
       duration: payload.duration,
       flowIntensity: payload.flowIntensity,
       symptoms: payload.symptoms,
+      symptomSeverity: payload.symptomSeverity,
+      symptomDate: payload.symptomDate,
       notes: payload.notes,
     });
     if (!record) {

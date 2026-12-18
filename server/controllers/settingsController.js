@@ -4,8 +4,13 @@ import ChatHistory from '../models/ChatHistory.js';
 function publicSettings(settings) {
   return {
     userId: settings.userId,
+    language: settings.language || 'en',
     reminderEnabled: settings.reminderEnabled,
     reminderDaysBefore: settings.reminderDaysBefore,
+    upcomingPeriodReminders: settings.upcomingPeriodReminders !== false,
+    expectedPeriodReminders: settings.expectedPeriodReminders !== false,
+    latePeriodReminders: settings.latePeriodReminders !== false,
+    customReminders: (settings.customReminders || []).slice(0, 20),
     browserNotificationEnabled: settings.browserNotificationEnabled,
     chatbotHistoryEnabled: settings.chatbotHistoryEnabled,
     createdAt: settings.createdAt,
@@ -20,12 +25,31 @@ export async function getSettings(req, res) {
 
 export async function updateSettings(req, res) {
   const body = req.body || {};
-  const allowed = ['reminderEnabled', 'reminderDaysBefore', 'browserNotificationEnabled', 'chatbotHistoryEnabled'];
+  const allowed = ['language', 'reminderEnabled', 'reminderDaysBefore', 'upcomingPeriodReminders', 'expectedPeriodReminders', 'latePeriodReminders', 'customReminders', 'browserNotificationEnabled', 'chatbotHistoryEnabled'];
   if (Object.keys(body).some((key) => !allowed.includes(key))) return res.status(400).json({ success: false, message: 'Request contains unsupported settings.' });
   const update = {};
   for (const key of allowed) if (Object.hasOwn(body, key)) update[key] = body[key];
-  if (Object.keys(update).some((key) => key !== 'reminderDaysBefore' && typeof update[key] !== 'boolean')) return res.status(400).json({ success: false, message: 'Settings must use valid boolean values.' });
+  const booleanSettings = ['reminderEnabled', 'upcomingPeriodReminders', 'expectedPeriodReminders', 'latePeriodReminders', 'browserNotificationEnabled', 'chatbotHistoryEnabled'];
+  if (booleanSettings.some((key) => Object.hasOwn(update, key) && typeof update[key] !== 'boolean')) return res.status(400).json({ success: false, message: 'Settings must use valid boolean values.' });
   if (Object.hasOwn(update, 'reminderDaysBefore') && (!Number.isInteger(update.reminderDaysBefore) || update.reminderDaysBefore < 1 || update.reminderDaysBefore > 14)) return res.status(400).json({ success: false, message: 'Reminder lead time must be between 1 and 14 days.' });
+  if (Object.hasOwn(update, 'language') && !['en', 'hi'].includes(update.language)) return res.status(400).json({ success: false, message: 'Language must be en or hi.' });
+  for (const key of ['upcomingPeriodReminders', 'expectedPeriodReminders', 'latePeriodReminders']) {
+    if (Object.hasOwn(update, key) && typeof update[key] !== 'boolean') return res.status(400).json({ success: false, message: 'Notification preferences must use boolean values.' });
+  }
+  if (Object.hasOwn(update, 'customReminders')) {
+    if (!Array.isArray(update.customReminders) || update.customReminders.length > 20) return res.status(400).json({ success: false, message: 'Custom reminders must be a list of up to 20 items.' });
+    const seen = new Set();
+    update.customReminders = update.customReminders.map((item) => {
+      if (!item || typeof item.title !== 'string' || !item.title.trim() || item.title.length > 120) throw Object.assign(new Error('Custom reminder title is invalid.'), { status: 400 });
+      if (typeof item.message !== 'string' || !item.message.trim() || item.message.length > 500) throw Object.assign(new Error('Custom reminder message is invalid.'), { status: 400 });
+      const date = new Date(item.date);
+      if (!item.date || Number.isNaN(date.getTime())) throw Object.assign(new Error('Custom reminder date is invalid.'), { status: 400 });
+      const key = `${date.toISOString().slice(0, 10)}:${item.title.trim()}`;
+      if (seen.has(key)) throw Object.assign(new Error('Duplicate custom reminders are not allowed.'), { status: 400 });
+      seen.add(key);
+      return { title: item.title.trim(), message: item.message.trim(), date, enabled: item.enabled !== false };
+    });
+  }
   const settings = await UserSettings.findOneAndUpdate({ userId: req.user.id }, { $set: update, $setOnInsert: { userId: req.user.id } }, { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true });
   if (update.chatbotHistoryEnabled === false) await ChatHistory.deleteOne({ userId: req.user.id });
   res.json({ success: true, settings: publicSettings(settings) });

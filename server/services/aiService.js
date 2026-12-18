@@ -48,10 +48,20 @@ export async function getHealthReply(messages) {
       signal: AbortSignal.timeout(20000),
     });
     if (!response.ok) {
-      const error = new Error(response.status === 429
-        ? 'The AI provider rate-limited this request or its usage quota is exhausted. Check the provider account limits, or wait before trying again.'
-        : 'SheCycle AI could not answer right now. Please try again later.');
-      error.status = response.status === 429 ? 429 : 502;
+      let message = 'SheCycle AI could not answer right now. Please try again later.';
+      let status = 502;
+      if (response.status === 401 || response.status === 403) {
+        message = 'The AI provider rejected the server API key. Please contact the app administrator.';
+        status = 503;
+      } else if (response.status === 429) {
+        message = 'The AI provider rate limit or usage quota was reached. Please wait and try again.';
+        status = 429;
+      } else if (response.status >= 500) {
+        message = 'The AI service is temporarily unavailable. Please try again later.';
+        status = 502;
+      }
+      const error = new Error(message);
+      error.status = status;
       error.expose = true;
       throw error;
     }

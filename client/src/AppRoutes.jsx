@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, Link } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
+import { LanguageProvider } from './context/LanguageContext.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import AppShell from './components/AppShell.jsx';
 import LandingPage from './pages/LandingPage.jsx';
@@ -30,5 +31,5 @@ function RouteMap() {
 }
 
 export default function AppRoutes() {
-  return <AuthProvider><RouteMap /></AuthProvider>;
+  return <AuthProvider><LanguageProvider><RouteMap /></LanguageProvider></AuthProvider>;
 }

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 
-const symptomOptions = ['Cramps', 'Headache', 'Fatigue', 'Bloating', 'Mood changes', 'Back pain', 'Breast tenderness', 'Other'];
-const empty = { startDate: '', endDate: '', flowIntensity: '', symptoms: [], notes: '' };
+const symptomOptions = ['Cramps', 'Headache', 'Fatigue', 'Bloating', 'Mood changes', 'Back pain', 'Breast tenderness', 'Acne', 'Nausea', 'Other'];
+const empty = { startDate: '', endDate: '', flowIntensity: '', symptoms: [], symptomSeverity: '', symptomDate: '', notes: '' };
 
 export default function PeriodForm({ initialValue, onSave, onCancel, busy }) {
   const [form, setForm] = useState(empty);
   const [error, setError] = useState('');
-  useEffect(() => { setForm(initialValue ? { ...empty, ...initialValue, endDate: initialValue.endDate || '', flowIntensity: initialValue.flowIntensity || '', symptoms: initialValue.symptoms || [], notes: initialValue.notes || '' } : empty); setError(''); }, [initialValue]);
+  useEffect(() => { setForm(initialValue ? { ...empty, ...initialValue, endDate: initialValue.endDate || '', flowIntensity: initialValue.flowIntensity || '', symptoms: initialValue.symptoms || [], symptomSeverity: initialValue.symptomSeverity || '', symptomDate: initialValue.symptomDate || '', notes: initialValue.notes || '' } : empty); setError(''); }, [initialValue]);
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
   const toggleSymptom = (symptom) => update('symptoms', form.symptoms.includes(symptom) ? form.symptoms.filter((item) => item !== symptom) : [...form.symptoms, symptom]);
   async function submit(event) {
@@ -23,6 +23,7 @@ export default function PeriodForm({ initialValue, onSave, onCancel, busy }) {
     {duration && <p className="form-hint">Recorded duration: {duration} {duration === 1 ? 'day' : 'days'}.</p>}
     <label>Flow intensity<select value={form.flowIntensity} onChange={(e) => update('flowIntensity', e.target.value)}><option value="">Not recorded</option><option value="light">Light</option><option value="medium">Medium</option><option value="heavy">Heavy</option></select></label>
     <fieldset><legend>Symptoms</legend><div className="symptom-grid">{symptomOptions.map((item) => <label className="check-option" key={item}><input type="checkbox" checked={form.symptoms.includes(item)} onChange={() => toggleSymptom(item)} />{item}</label>)}</div></fieldset>
+    <div className="form-grid"><label>Symptom severity<select value={form.symptomSeverity} onChange={(e) => update('symptomSeverity', e.target.value)}><option value="">Not recorded</option><option value="mild">Mild</option><option value="moderate">Moderate</option><option value="severe">Severe</option></select></label><label>Symptom date<input type="date" value={form.symptomDate} onChange={(e) => update('symptomDate', e.target.value)} /></label></div>
     <label>Notes<textarea maxLength={1000} rows="3" value={form.notes} onChange={(e) => update('notes', e.target.value)} placeholder="Anything you would like to remember…" /></label>
     {error && <p className="form-error" role="alert">{error}</p>}
     <div className="form-actions"><button className="button" disabled={busy}>{busy ? 'Saving…' : initialValue ? 'Save changes' : 'Save period record'}</button>{onCancel && <button className="button button-quiet" type="button" onClick={onCancel}>Cancel</button>}</div>

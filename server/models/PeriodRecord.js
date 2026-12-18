@@ -7,6 +7,8 @@ const periodRecordSchema = new mongoose.Schema({
   duration: { type: Number, min: 1, max: 100, default: null },
   flowIntensity: { type: String, enum: ['light', 'medium', 'heavy', null], default: null },
   symptoms: { type: [String], default: [] },
+  symptomSeverity: { type: String, enum: ['mild', 'moderate', 'severe', null], default: null },
+  symptomDate: { type: Date, default: null },
   notes: { type: String, maxlength: 1000, default: '' },
 }, { timestamps: true });
 

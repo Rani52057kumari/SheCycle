@@ -1,4 +1,4 @@
-const periodRequestFields = ['startDate', 'endDate', 'flowIntensity', 'symptoms', 'notes'];
+const periodRequestFields = ['startDate', 'endDate', 'flowIntensity', 'symptoms', 'symptomSeverity', 'symptomDate', 'notes'];
 
 export function buildPeriodPayload(record = {}) {
   return Object.fromEntries(

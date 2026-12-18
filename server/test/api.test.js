@@ -29,7 +29,16 @@ if (sourceUri) {
 
 const emailFor = (label) => `${label}_${process.pid}_${Date.now()}@example.test`;
 const dateString = (value) => dateKey(value);
+const reportDateString = (value) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${value}T00:00:00.000Z`));
 const daysFromToday = (offset) => dateString(addDays(new Date(`${dateKey(new Date())}T00:00:00.000Z`), offset));
+const extractPdfText = (buffer) => [...buffer.toString('latin1').matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)]
+  .flatMap(([, stream]) => [...stream.matchAll(/<([0-9a-f]{2,})>/gi)].map(([, hex]) => Buffer.from(hex, 'hex').toString('latin1')))
+  .join('');
+const pdfBufferParser = (response, callback) => {
+  const chunks = [];
+  response.on('data', (chunk) => chunks.push(chunk));
+  response.on('end', () => callback(null, Buffer.concat(chunks)));
+};
 
 const integrationTest = testUri && process.env.RUN_API_INTEGRATION_TESTS === '1'
   ? test
@@ -176,12 +185,14 @@ integrationTest('REST API integration: auth, private records, predictions, setti
     const startOne = daysFromToday(-60);
     const endOne = daysFromToday(-56);
     await workingSession.post('/api/periods').set('Origin', 'https://untrusted.example').send({ startDate: daysFromToday(-80) }).expect(403);
-    const first = await workingSession.post('/api/periods').send({ startDate: startOne, endDate: endOne, flowIntensity: 'medium', symptoms: ['Cramps'], notes: 'test entry' }).expect(201);
+    const first = await workingSession.post('/api/periods').send({ startDate: startOne, endDate: endOne, flowIntensity: 'medium', symptoms: ['Cramps'], symptomSeverity: 'moderate', symptomDate: startOne, notes: 'test entry' }).expect(201);
     firstRecordId = first.body.record._id;
     assert.equal(first.body.record.duration, 5);
     assert.equal(first.body.record.startDate, startOne);
     assert.equal(first.body.record.endDate, endOne);
-    const retriedFirst = await workingSession.post('/api/periods').send({ startDate: startOne, endDate: endOne, flowIntensity: 'medium', symptoms: ['Cramps'], notes: 'test entry' }).expect(200);
+    assert.equal(first.body.record.symptomSeverity, 'moderate');
+    assert.equal(first.body.record.symptomDate, startOne);
+    const retriedFirst = await workingSession.post('/api/periods').send({ startDate: startOne, endDate: endOne, flowIntensity: 'medium', symptoms: ['Cramps'], symptomSeverity: 'moderate', symptomDate: startOne, notes: 'test entry' }).expect(200);
     assert.equal(retriedFirst.body.record._id, firstRecordId);
     await workingSession.post('/api/periods').send({ startDate: '2025-02-29', endDate: null }).expect(400);
     await workingSession.post('/api/periods').send({ startDate: daysFromToday(2), endDate: null }).expect(400);
@@ -189,6 +200,7 @@ integrationTest('REST API integration: auth, private records, predictions, setti
     await workingSession.post('/api/periods').send({ startDate: daysFromToday(-59), endDate: null }).expect(409);
     await workingSession.post('/api/periods').send({ startDate: daysFromToday(-50), endDate: daysFromToday(-51) }).expect(400);
     await workingSession.post('/api/periods').send({ startDate: daysFromToday(-49), endDate: null, symptoms: ['Cramps', 'Cramps'] }).expect(400);
+    await workingSession.post('/api/periods').send({ startDate: daysFromToday(-48), endDate: null, symptoms: ['Acne', 'Nausea'], symptomSeverity: 'extreme' }).expect(400);
 
     const secondStart = dateString(addDays(new Date(`${startOne}T00:00:00.000Z`), 28));
     const second = await workingSession.post('/api/periods').send({ startDate: secondStart, endDate: dateString(addDays(new Date(`${secondStart}T00:00:00.000Z`), 4)), flowIntensity: 'light', symptoms: ['Fatigue'] }).expect(201);
@@ -199,9 +211,11 @@ integrationTest('REST API integration: auth, private records, predictions, setti
     await workingSession.get('/api/periods/not-an-object-id').expect(404);
 
     const changedEnd = dateString(addDays(new Date(`${startOne}T00:00:00.000Z`), 5));
-    const updated = await workingSession.put(`/api/periods/${firstRecordId}`).send({ startDate: startOne, endDate: changedEnd, flowIntensity: 'heavy', symptoms: ['Headache'], notes: 'updated' }).expect(200);
+    const updated = await workingSession.put(`/api/periods/${firstRecordId}`).send({ startDate: startOne, endDate: changedEnd, flowIntensity: 'heavy', symptoms: ['Headache'], symptomSeverity: 'severe', symptomDate: endOne, notes: 'updated' }).expect(200);
     assert.equal(updated.body.record.duration, 6);
     assert.equal(updated.body.record.startDate, startOne);
+    assert.equal(updated.body.record.symptomSeverity, 'severe');
+    assert.equal(updated.body.record.symptomDate, endOne);
     const prediction = await workingSession.get('/api/predictions/next-period').expect(200);
     assert.ok(prediction.body.prediction.nextPeriodDate);
     const summary = await workingSession.get('/api/predictions/cycle-summary').expect(200);
@@ -222,9 +236,23 @@ integrationTest('REST API integration: auth, private records, predictions, setti
     await otherUser.post('/api/auth/register').send({ name: 'Other User', email: emailFor('other'), password: 'OtherSecure123' }).expect(201);
     const otherMe = await otherUser.get('/api/auth/me').expect(200);
     otherUserId = otherMe.body.user.id;
+    const otherStart = daysFromToday(-140);
+    await otherUser.post('/api/periods').send({ startDate: otherStart, endDate: otherStart, symptoms: ['Nausea'] }).expect(201);
     await otherUser.get(`/api/periods/${firstRecordId}`).expect(404);
     await otherUser.put(`/api/periods/${firstRecordId}`).send({ startDate: startOne, endDate: changedEnd }).expect(404);
     await otherUser.delete(`/api/periods/${firstRecordId}`).expect(404);
+
+    const ownReport = await workingSession.get('/api/predictions/report/pdf').buffer(true).parse(pdfBufferParser).expect(200);
+    assert.match(ownReport.headers['content-type'], /application\/pdf/);
+    assert.equal(ownReport.body.subarray(0, 5).toString(), '%PDF-');
+    const ownReportText = extractPdfText(ownReport.body);
+    assert.ok(ownReportText.includes(reportDateString(startOne)));
+    assert.ok(ownReportText.includes('Cycle summary'));
+    assert.ok(ownReportText.includes('Recorded period history'));
+    const otherReport = await otherUser.get('/api/predictions/report/pdf').buffer(true).parse(pdfBufferParser).expect(200);
+    const otherReportText = extractPdfText(otherReport.body);
+    assert.ok(otherReportText.includes(reportDateString(otherStart)));
+    assert.equal(otherReportText.includes(reportDateString(startOne)), false, 'a report contains only the authenticated user records');
 
     await workingSession.delete(`/api/periods/${recordToDeleteId}`).expect(200);
     await workingSession.get(`/api/periods/${recordToDeleteId}`).expect(404);
@@ -233,11 +261,26 @@ integrationTest('REST API integration: auth, private records, predictions, setti
   await t.test('settings hide server-only values and validate updates', async () => {
     const response = await workingSession.get('/api/settings').expect(200);
     assert.equal(response.body.settings.reminderEnabled, true);
+    assert.equal(response.body.settings.language, 'en');
     assert.equal(Object.hasOwn(response.body.settings, 'pushSubscriptions'), false);
     await workingSession.put('/api/settings').send({ reminderDaysBefore: 0 }).expect(400);
     await workingSession.put('/api/settings').send({ reminderEnabled: 'yes' }).expect(400);
-    const saved = await workingSession.put('/api/settings').send({ reminderDaysBefore: 5, chatbotHistoryEnabled: false }).expect(200);
+    await workingSession.put('/api/settings').send({ language: 'fr' }).expect(400);
+    const saved = await workingSession.put('/api/settings').send({
+      language: 'hi',
+      reminderDaysBefore: 5,
+      chatbotHistoryEnabled: false,
+      upcomingPeriodReminders: false,
+      expectedPeriodReminders: false,
+      latePeriodReminders: true,
+      customReminders: [{ title: 'Water break', message: 'A reminder to pause.', date: daysFromToday(1), enabled: true }],
+    }).expect(200);
     assert.equal(saved.body.settings.reminderDaysBefore, 5);
+    assert.equal(saved.body.settings.language, 'hi');
+    assert.equal(saved.body.settings.upcomingPeriodReminders, false);
+    assert.equal(saved.body.settings.expectedPeriodReminders, false);
+    assert.equal(saved.body.settings.customReminders.length, 1);
+    assert.equal((await workingSession.get('/api/settings').expect(200)).body.settings.language, 'hi');
     await workingSession.post('/api/settings/push-subscription').send({ subscription: {} }).expect(400);
     const pushSubscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/test-endpoint', keys: { p256dh: 'test-public-key', auth: 'test-auth-key' } };
     await workingSession.post('/api/settings/push-subscription').send({ subscription: pushSubscription }).expect(201);
@@ -251,6 +294,7 @@ integrationTest('REST API integration: auth, private records, predictions, setti
     silentUserSession = request.agent(app);
     const silentRegistration = await silentUserSession.post('/api/auth/register').send({ name: 'No Reminder', email: emailFor('silent'), password: 'SilentSecure123' }).expect(201);
     silentUserId = silentRegistration.body.user.id;
+    await silentUserSession.get('/api/predictions/report/pdf').expect(400);
 
     const today = new Date('2026-12-16T00:00:00.000Z');
     const atOffset = (offset) => addDays(today, offset);
@@ -265,8 +309,8 @@ integrationTest('REST API integration: auth, private records, predictions, setti
     await PeriodRecord.create([completeRecord(createdUserId, -53), completeRecord(createdUserId, -25)]);
     await PeriodRecord.create([completeRecord(otherUserId, -59), completeRecord(otherUserId, -31)]);
     await PeriodRecord.create([completeRecord(silentUserId, -53), completeRecord(silentUserId, -25)]);
-    await UserSettings.updateOne({ userId: createdUserId }, { reminderEnabled: true, reminderDaysBefore: 5 });
-    await UserSettings.updateOne({ userId: otherUserId }, { reminderEnabled: true, reminderDaysBefore: 3 });
+    await UserSettings.updateOne({ userId: createdUserId }, { reminderEnabled: true, reminderDaysBefore: 5, upcomingPeriodReminders: true, expectedPeriodReminders: true, latePeriodReminders: true, customReminders: [{ title: 'Test check-in', message: 'A private custom reminder.', date: today, enabled: true }] });
+    await UserSettings.updateOne({ userId: otherUserId }, { reminderEnabled: true, reminderDaysBefore: 3, upcomingPeriodReminders: true, expectedPeriodReminders: false, latePeriodReminders: false });
     await UserSettings.updateOne({ userId: silentUserId }, { reminderEnabled: false, reminderDaysBefore: 3 });
     const priorGrace = process.env.REMINDER_GRACE_DAYS;
     process.env.REMINDER_GRACE_DAYS = '3';
@@ -276,13 +320,15 @@ integrationTest('REST API integration: auth, private records, predictions, setti
       const passed = await Notification.find({ userId: otherUserId, notificationType: 'prediction-passed' });
       const lateAtBoundary = await Notification.find({ userId: otherUserId, notificationType: 'period-late' });
       assert.equal(upcoming.length, 1);
-      assert.equal(passed.length, 1);
+      assert.equal(await Notification.countDocuments({ userId: createdUserId, notificationType: 'custom-reminder' }), 1);
+      assert.equal(passed.length, 0);
       assert.equal(lateAtBoundary.length, 0, 'exactly the grace-period boundary is not late');
       assert.equal(await Notification.countDocuments({ userId: createdUserId, notificationType: 'prediction-passed' }), 0);
       assert.equal(await Notification.countDocuments({ userId: silentUserId }), 0);
 
       const dayAfter = addDays(today, 1);
-      assert.equal(await runNotificationCheck(dayAfter), 1);
+      await UserSettings.updateOne({ userId: otherUserId }, { expectedPeriodReminders: true, latePeriodReminders: true });
+      assert.equal(await runNotificationCheck(dayAfter), 2);
       assert.equal(await runNotificationCheck(dayAfter), 0, 'repeated checks do not duplicate any alert');
       assert.equal(await Notification.countDocuments({ userId: createdUserId, notificationType: 'upcoming-period' }), 1);
       assert.equal(await Notification.countDocuments({ userId: otherUserId, notificationType: 'prediction-passed' }), 1);
@@ -331,11 +377,17 @@ integrationTest('REST API integration: auth, private records, predictions, setti
     assert.equal(answer.body.reply, 'A mock educational response for this test.');
     assert.equal(answer.body.historySaved, true);
     assert.deepEqual(providerRequest.messages.slice(1).map(({ role }) => role), ['user']);
+    await workingSession.post('/api/chatbot/message').send({ message: 'Can you explain that further?' }).expect(200);
+    assert.deepEqual(providerRequest.messages.slice(1).map(({ role }) => role), ['user', 'assistant', 'user']);
     const savedHistory = await workingSession.get('/api/chatbot/history').expect(200);
-    assert.equal(savedHistory.body.messages.length, 2);
+    assert.equal(savedHistory.body.messages.length, 4);
+    providerStatus = 401;
+    const invalidProviderKey = await workingSession.post('/api/chatbot/message').send({ message: 'Test invalid provider credentials.' }).expect(503);
+    assert.match(invalidProviderKey.body.message, /provider rejected/i);
+    assert.equal(invalidProviderKey.body.message.includes('test provider error'), false);
     providerStatus = 429;
     const rateLimited = await workingSession.post('/api/chatbot/message').send({ message: 'A provider rate-limit test.' }).expect(429);
-    assert.match(rateLimited.body.message, /provider rate-limited|usage quota/i);
+    assert.match(rateLimited.body.message, /rate limit|usage quota/i);
     providerStatus = 500;
     await workingSession.post('/api/chatbot/message').send({ message: 'A provider failure test.' }).expect(502);
     await workingSession.delete('/api/chatbot/history').expect(200);

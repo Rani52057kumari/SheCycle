@@ -25,6 +25,7 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^9.13.6",
     "node-cron": "^4.2.1",
+    "pdfkit": "^0.21.0",
     "web-push": "^3.6.7"
   }
 }
