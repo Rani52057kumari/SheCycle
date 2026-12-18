@@ -80,22 +80,35 @@ export async function createPeriod(req, res) {
   const payload = validatePayload(req.body || {});
   const releaseLock = await acquirePeriodMutationLock(req.user.id);
   let record;
+  let created = false;
   try {
-    await assertNoOverlap(req.user.id, payload);
-    const previousRecords = await PeriodRecord.find({ userId: req.user.id }).sort({ startDate: 1 });
-    const previousPrediction = buildCycleSummary(previousRecords);
-    record = await PeriodRecord.create({ ...payload, userId: req.user.id });
-    const settings = await UserSettings.findOne({ userId: req.user.id });
-    if (settings?.reminderEnabled && previousPrediction.nextPeriodDate) {
-      const difference = daysBetween(new Date(`${previousPrediction.nextPeriodDate}T00:00:00.000Z`), payload.startDate);
-      if (difference < -1) await createNotification({ userId: req.user.id, title: 'Period started earlier than estimated', message: 'Your latest period began earlier than your estimate. Cycle dates can naturally vary.', notificationType: 'period-started', uniqueNotificationKey: `early:${record.id}` });
-      else if (Math.abs(difference) <= 1) await createNotification({ userId: req.user.id, title: 'Period started around its estimate', message: 'Your latest period began close to its estimated date. Estimates can vary from cycle to cycle.', notificationType: 'period-started', uniqueNotificationKey: `around:${record.id}` });
-      else await createNotification({ userId: req.user.id, title: 'Period started later than estimated', message: 'Your latest period began later than its estimate. Timing can vary and this is not a diagnosis.', notificationType: 'period-started', uniqueNotificationKey: `later:${record.id}` });
+    record = await PeriodRecord.findOne({
+      userId: req.user.id,
+      startDate: payload.startDate,
+      endDate: payload.endDate,
+      duration: payload.duration,
+      flowIntensity: payload.flowIntensity,
+      symptoms: payload.symptoms,
+      notes: payload.notes,
+    });
+    if (!record) {
+      await assertNoOverlap(req.user.id, payload);
+      const previousRecords = await PeriodRecord.find({ userId: req.user.id }).sort({ startDate: 1 });
+      const previousPrediction = buildCycleSummary(previousRecords);
+      record = await PeriodRecord.create({ ...payload, userId: req.user.id });
+      created = true;
+      const settings = await UserSettings.findOne({ userId: req.user.id });
+      if (settings?.reminderEnabled && previousPrediction.nextPeriodDate) {
+        const difference = daysBetween(new Date(`${previousPrediction.nextPeriodDate}T00:00:00.000Z`), payload.startDate);
+        if (difference < -1) await createNotification({ userId: req.user.id, title: 'Period started earlier than estimated', message: 'Your latest period began earlier than your estimate. Cycle dates can naturally vary.', notificationType: 'period-started', uniqueNotificationKey: `early:${record.id}` });
+        else if (Math.abs(difference) <= 1) await createNotification({ userId: req.user.id, title: 'Period started around its estimate', message: 'Your latest period began close to its estimated date. Estimates can vary from cycle to cycle.', notificationType: 'period-started', uniqueNotificationKey: `around:${record.id}` });
+        else await createNotification({ userId: req.user.id, title: 'Period started later than estimated', message: 'Your latest period began later than its estimate. Timing can vary and this is not a diagnosis.', notificationType: 'period-started', uniqueNotificationKey: `later:${record.id}` });
+      }
     }
   } finally {
     await releaseLock();
   }
-  res.status(201).json({ success: true, record: serializePeriod(record) });
+  res.status(created ? 201 : 200).json({ success: true, record: serializePeriod(record) });
 }
 
 export async function updatePeriod(req, res) {

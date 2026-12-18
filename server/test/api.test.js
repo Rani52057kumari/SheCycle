@@ -181,6 +181,8 @@ integrationTest('REST API integration: auth, private records, predictions, setti
     assert.equal(first.body.record.duration, 5);
     assert.equal(first.body.record.startDate, startOne);
     assert.equal(first.body.record.endDate, endOne);
+    const retriedFirst = await workingSession.post('/api/periods').send({ startDate: startOne, endDate: endOne, flowIntensity: 'medium', symptoms: ['Cramps'], notes: 'test entry' }).expect(200);
+    assert.equal(retriedFirst.body.record._id, firstRecordId);
     await workingSession.post('/api/periods').send({ startDate: '2025-02-29', endDate: null }).expect(400);
     await workingSession.post('/api/periods').send({ startDate: daysFromToday(2), endDate: null }).expect(400);
     await workingSession.post('/api/periods').send({ startDate: daysFromToday(1), endDate: null }).expect(400);
@@ -211,8 +213,10 @@ integrationTest('REST API integration: auth, private records, predictions, setti
       workingSession.post('/api/periods').send({ startDate: simultaneousStart, endDate: null }),
       workingSession.post('/api/periods').send({ startDate: simultaneousStart, endDate: null }),
     ]);
-    assert.deepEqual(concurrentCreates.map((response) => response.status).sort(), [201, 409]);
+    assert.deepEqual(concurrentCreates.map((response) => response.status).sort(), [200, 201]);
     const concurrentRecord = concurrentCreates.find((response) => response.status === 201).body.record;
+    const concurrentRetry = concurrentCreates.find((response) => response.status === 200).body.record;
+    assert.equal(concurrentRetry._id, concurrentRecord._id);
     await workingSession.delete(`/api/periods/${concurrentRecord._id}`).expect(200);
 
     await otherUser.post('/api/auth/register').send({ name: 'Other User', email: emailFor('other'), password: 'OtherSecure123' }).expect(201);
